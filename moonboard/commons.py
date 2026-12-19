@@ -33,7 +33,7 @@ BOARDS = {
     "2016": {"rows": 18, "cols": 11, "dx": 20.0, "dy": 20.0, "foot_rows": 0, "start_rows": (0, 6)},
     "2017": {"rows": 18, "cols": 11, "dx": 20.0, "dy": 20.0, "foot_rows": 0, "start_rows": (0, 6)},
     "2019": {"rows": 18, "cols": 11, "dx": 20.0, "dy": 20.0, "foot_rows": 0, "start_rows": (0, 6)},
-    "tb2": {"rows": 35, "cols": 33, "dx": 365.76 / 33, "dy": 365.76 / 35, "foot_rows": 6, "start_rows": (6, 8)},
+    "tb2": {"rows": 35, "cols": 33, "dx": 365.76 / 33, "dy": 365.76 / 35, "foot_rows": 6, "start_rows": (6, 17)},
 }
 
 

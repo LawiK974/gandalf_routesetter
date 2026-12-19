@@ -93,3 +93,16 @@ def test_tb2_boulder_generated_on_full_grid():
         row, col = commons.hold_name_to_pos(h)
         assert 0 <= row < cfg["rows"]
         assert 0 <= col < cfg["cols"]
+
+
+def test_tb2_start_holds_in_confirmed_zone():
+    # confirmed by user: the two starting hands are between rows 7 and 17 (0-indexed 6..16)
+    random.seed(42)
+    boulder = setter.get_boulder(span=170, version="tb2")
+    cfg = commons.board_config("tb2")
+    lo, hi = cfg["start_rows"]
+    assert (lo, hi) == (6, 17)
+    assert len(boulder) >= 2
+    for h in boulder[:2]:
+        row, col = commons.hold_name_to_pos(h)
+        assert lo <= row < hi
