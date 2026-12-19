@@ -64,3 +64,32 @@ def test_get_next_hold_picks_a_hold_above_previous(holds_data):
     assert result
     # get_next_hold returns board positions (row, col), not hold names
     assert result[0][0] > 2
+
+
+def test_tb2_board_config():
+    cfg = commons.board_config("tb2")
+    assert cfg["rows"] == 35
+    assert cfg["cols"] == 33
+    # 12 ft panel = 365.76 cm, cell-centered grid
+    assert cfg["dx"] == pytest.approx(365.76 / 33)
+    assert cfg["dy"] == pytest.approx(365.76 / 35)
+
+
+def test_tb2_multiletter_hold_name_roundtrip():
+    assert commons.get_hold_name((4, 26)) == "AA5"
+    assert commons.hold_name_to_pos("AA5") == (4, 26)
+    assert commons.col_letters(32) == "AG"
+    assert commons.col_index("AG") == 32
+
+
+def test_tb2_boulder_generated_on_full_grid():
+    # tb2 has no hold data yet: generation must work on the full grid
+    random.seed(42)
+    boulder = setter.get_boulder(span=170, version="tb2")
+    assert len(boulder) >= 2
+    assert len(boulder) == len(set(boulder))
+    cfg = commons.board_config("tb2")
+    for h in boulder:
+        row, col = commons.hold_name_to_pos(h)
+        assert 0 <= row < cfg["rows"]
+        assert 0 <= col < cfg["cols"]

@@ -87,3 +87,35 @@ def test_predict_grade_endpoint(client):
     assert data["error"] is None
     assert isinstance(data["simple_pred"], dict)
     assert isinstance(data["complex_pred"], dict)
+
+
+def test_index_renders_tb2(client):
+    resp = client.get("/tb2")
+    assert resp.status_code == 200
+    assert b"Tension Board 2" in resp.data
+
+
+def test_generate_tb2_full_grid(client):
+    resp = client.get("/generate", query_string={"span": 170, "version": "tb2"})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["error"] is None
+    assert data["boulder"]
+    # tb2 has no dataset yet: no similar boulders, score 0
+    assert data["similar"] == []
+    assert data["score"] == "0.00%"
+
+
+def test_get_beta_tb2_graceful(client):
+    resp = client.get("/get-beta/tb2", query_string={"boulder": json.dumps(["A1", "A2", "A3"])})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["betas"] == []
+    assert data["error"] is not None
+
+
+def test_predict_grade_tb2_graceful(client):
+    resp = client.post("/predict-grade/tb2", json={"boulder": ["A1", "A2", "A3"]})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["error"] is not None

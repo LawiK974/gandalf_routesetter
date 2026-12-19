@@ -22,13 +22,41 @@ limiter = flask_limiter.Limiter(
     default_limits=["10 per minute"],
 )
 
+# Board display metadata: title and grid-overlay offsets (left, right, top, bottom as fractions of the image size).
+# Moonboard walls have a border around the grid. tb2.png keeps the "12x12 TB2 SPRAY LAYOUT" caption at the top,
+# so its grid starts below the caption (top offset) and is centered on the hold/screw area of the image.
+BOARD_TITLES = {"tb2": "Tension Board 2 12x12"}
+BOARD_OFFSETS = {"tb2": (0.0039, 0.0019, 0.0497, 0.0025)}
+MOONBOARD_OFFSETS = (0.11, 0.05, 0.06, 0.03)  # (left, right, top, bottom)
+
+
 @app.route("/<version>")
 @app.route("/")
 @limiter.exempt
 def hello_world(version="2019"):
-    return render_template("index.html", title=f"Moonboard {version} 40°", image_url=url_for('static', filename=f"{version}.png"), version=version)
+    cfg = commons.board_config(version)
+    offsets = BOARD_OFFSETS.get(version, MOONBOARD_OFFSETS)
+    return render_template(
+        "index.html",
+        title=BOARD_TITLES.get(version, f"Moonboard {version} 40°"),
+        image_url=url_for('static', filename=f"{version}.png"),
+        version=version,
+        cols=cfg["cols"],
+        rows=cfg["rows"],
+        offset_left=offsets[0],
+        offset_right=offsets[1],
+        offset_top=offsets[2],
+        offset_bottom=offsets[3],
+        has_dataset=version in commons.DATASET_PATH,
+        foot_rows=cfg.get("foot_rows", 0),
+        start_row_lo=cfg["start_rows"][0],
+        start_row_hi=cfg["start_rows"][1],
+    )
 
 def _get_similar_boulders(boulder, version):
+    if version not in commons.DATASET_PATH:
+        # board without a dataset yet (e.g. tb2): nothing to compare against
+        return [], 0.0
     filtered_dataset = None
     if os.path.exists(commons.FILTERED_DATASET_PATH[version]):
         # Check if the generated boulder is in the filtered dataset
@@ -105,6 +133,8 @@ def generate_name():
 @app.route("/get-beta/")
 @limiter.limit("10 per minute")
 def get_beta(version="2019"):
+    if version not in commons.DATASET_PATH:
+        return {"betas": [], "error": "Beta is not available for this board yet."}, 200
     span = int(request.args.get('span', 170))
     boulder = json.loads(request.args.get('boulder'))
     if not boulder:
@@ -137,13 +167,15 @@ def predict_grade(version="2019"):
         return {"error": "Missing boulder parameter."}, 400
     # Load model path (assume latest or best model)
     model_dir = os.path.join(os.path.dirname(__file__), '../')
-    simple_model = {
+    model_map = {
         "2019": "2019-boulder_classifier-lr_0.001-epochs_76-hs_512-mae_0.244-acc_84.04.pth",
         "2016": "2016-boulder_classifier-lr_0.001-epochs_42-hs_512-mae_0.243-acc_84.89.pth",
         "2017": "2017-boulder_classifier-lr_0.001-epochs_53-hs_512-mae_0.125-acc_92.27.pth",
-    }[version]
+    }
+    if version not in model_map:
+        return {"error": "No trained model found for this board."}, 200
     complex_model = "ALLMOON-boulder_classifier-lr_0.001-epochs_51-hs_512-mae_0.291-acc_82.07.pth"
-    simple_model = os.path.join(model_dir, simple_model)
+    simple_model = os.path.join(model_dir, model_map[version])
     complex_model = os.path.join(model_dir, complex_model)
     # Build a fake boulder dict for prediction
     if not os.path.exists(simple_model):

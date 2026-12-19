@@ -64,8 +64,8 @@
             </div>
         </div>
         <button id="generate_boulder" type="button" class="btn btn-warning">Generate boulder</button>
-        <button id="get_beta" type="button" class="btn btn-info ms-2">Get Beta</button>
-        <button id="predict_grade" type="button" class="btn btn-success ms-2">Predict Grade</button>
+        <button id="get_beta" type="button" class="btn btn-info ms-2" {% if not has_dataset %}style="display:none;"{% endif %}>Get Beta</button>
+        <button id="predict_grade" type="button" class="btn btn-success ms-2" {% if not has_dataset %}style="display:none;"{% endif %}>Predict Grade</button>
         <button id="toggle-edit-mode" type="button" class="btn btn-secondary ms-2">Edit Boulder</button>
         <div>
             <p>Generated Boulder: <span id="generated-boulder"></span></p>
@@ -95,20 +95,43 @@
 
 {% block scripts %}
 <script>
-    const COLS = 11;
-    const ROWS = 18;
-    const HOLD_STATE_COLORS = { green: '#00FF00', blue: '#0000FF', red: '#FF0000' };
+    const COLS = {{ cols }};
+    const ROWS = {{ rows }};
+    const HOLD_STATE_COLORS = { green: '#00FF00', blue: '#0000FF', red: '#FF0000', foot: '#FFA500' };
+    const FOOT_ROWS = {{ foot_rows }};
+    const START_ROW_LO = {{ start_row_lo }};
+    const START_ROW_HI = {{ start_row_hi }};
+
+    // Column naming mirrors the backend: cols 0-25 -> A-Z, cols 26+ -> AA, AB, ... (e.g. Tension Board 33 cols)
+    function colFromLetters(letters) {
+        if (letters.length === 1) return letters.charCodeAt(0) - 65;
+        return 26 + letters.charCodeAt(1) - 65;
+    }
+    function lettersFromCol(col) {
+        if (col < 26) return String.fromCharCode(65 + col);
+        return "A" + String.fromCharCode(65 + col - 26);
+    }
+    function colFromHold(hold) {
+        const m = hold.match(/^[A-Za-z]+/);
+        return colFromLetters(m ? m[0].toUpperCase() : hold);
+    }
+    function rowFromHold(hold) {
+        return parseInt(hold.replace(/[^0-9]/g, '')) - 1;
+    }
+    function holdName(col, row) {
+        return lettersFromCol(col) + (row + 1);
+    }
 
     // Define offsets for the grid
     function getOffsets() {
         const img = document.querySelector('#moonboard-image');
         const svgWidth = img ? img.offsetWidth : 0;
         const svgHeight = img ? img.offsetHeight : 0;
-        // Use percentage for left and top offset, fixed for others
-        const OFFSET_LEFT = svgWidth * 0.11; // 10% of svg width
-        const OFFSET_RIGHT = svgWidth * 0.05; // 5% of svg width
-        const OFFSET_TOP = svgHeight * 0.06; // 7% of svg height
-        const OFFSET_BOTTOM = svgHeight * 0.03; // 4% of svg height
+        // Board-specific grid offsets (fractions of the image size), passed from the backend
+        const OFFSET_LEFT = svgWidth * {{ offset_left }};
+        const OFFSET_RIGHT = svgWidth * {{ offset_right }};
+        const OFFSET_TOP = svgHeight * {{ offset_top }};
+        const OFFSET_BOTTOM = svgHeight * {{ offset_bottom }};
         return { OFFSET_LEFT, OFFSET_RIGHT, OFFSET_TOP, OFFSET_BOTTOM };
     }
 
@@ -147,10 +170,26 @@
             svg.appendChild(line);
         }
 
+        // Foot-only zone: every grid cell below the start zone is a foothold (tb2)
+        for (let row = 0; row < FOOT_ROWS; row++) {
+            for (let col = 0; col < COLS; col++) {
+                const fx = OFFSET_LEFT + col * cellWidth + cellWidth / 2;
+                const fy = OFFSET_TOP + (ROWS - row - 1) * cellHeight + cellHeight / 2;
+                const footCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                footCircle.setAttribute('cx', fx);
+                footCircle.setAttribute('cy', fy);
+                footCircle.setAttribute('r', cellWidth * 0.45);
+                footCircle.setAttribute('fill', 'none');
+                footCircle.setAttribute('stroke', HOLD_STATE_COLORS.foot);
+                footCircle.setAttribute('stroke-width', '2');
+                svg.appendChild(footCircle);
+            }
+        }
+
         // Draw circles for selected holds
         selectedHolds.forEach((hold, index) => {
-            const col = hold.charCodeAt(0) - 65; // Convert A-R to 0-10
-            const row = parseInt(hold.slice(1)) - 1; // Convert 1-18 to 0-17
+            const col = colFromHold(hold);
+            const row = rowFromHold(hold);
             const cx = OFFSET_LEFT + col * cellWidth + cellWidth / 2;
             const cy = OFFSET_TOP + (ROWS - row - 1) * cellHeight + cellHeight / 2; // Reverse row calculation
 
@@ -166,8 +205,8 @@
                 strokeColor = HOLD_STATE_COLORS[holdColors[hold]];
             } else if (index === 0) {
                 strokeColor = '#00FF00'; // Green for first
-            } else if (index === 1 && row < 6) {
-                strokeColor = '#00FF00'; // Green for second if row < 6
+            } else if (index === 1 && row >= START_ROW_LO && row < START_ROW_HI) {
+                strokeColor = '#00FF00'; // Green for second start hold
             } else if (index === selectedHolds.length - 1) {
                 strokeColor = '#FF0000'; // Red for last
             } else {
@@ -197,7 +236,7 @@
         let row = ROWS - 1 - Math.floor((offsetY - OFFSET_TOP) / cellHeight);
         col = Math.min(Math.max(col, 0), COLS - 1);
         row = Math.min(Math.max(row, 0), ROWS - 1);
-        return String.fromCharCode(65 + col) + (row + 1);
+        return holdName(col, row);
     }
 
     function countHoldsWithState(state) {
@@ -237,11 +276,11 @@
     function inferHoldStatesFromOrderedList(holds) {
         manualHoldStates = new Map();
         holds.forEach((hold, index) => {
-            const row = parseInt(hold.slice(1)) - 1;
+            const row = rowFromHold(hold);
             let state;
             if (index === 0) {
                 state = 'green';
-            } else if (index === 1 && row < 6) {
+            } else if (index === 1 && row >= START_ROW_LO && row < START_ROW_HI) {
                 state = 'green';
             } else if (index === holds.length - 1) {
                 state = 'red';
@@ -450,8 +489,8 @@
                         const hand = hold_name.charAt(0);
                         // const circle = document.getElementById('svg-hold-' + hold);
                         // Find the cx, cy for the hold
-                        const col = hold.charCodeAt(0) - 65;
-                        const row = parseInt(hold.slice(1)) - 1;
+                        const col = colFromHold(hold);
+                        const row = rowFromHold(hold);
                         const moonImg = document.querySelector('#moonboard-image');
                         const { OFFSET_LEFT, OFFSET_RIGHT, OFFSET_TOP, OFFSET_BOTTOM } = getOffsets();
                         const gridWidth = moonImg.offsetWidth - OFFSET_LEFT - OFFSET_RIGHT;

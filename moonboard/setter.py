@@ -9,11 +9,18 @@ try:
 except:
     from . import commons
 
-SIZE = (18, 11)  # moonboard classique
-# SIZE = (12, 11)  # mini moonboard
 INSERT_DISTANCE = 20  # cm entre les prises
-board = [[(x, y) for y in range(SIZE[1])] for x in range(SIZE[0])]
 ENVERGURE = 170
+
+_boards = {}
+
+
+def board_for(version: str = "2019"):
+    """ Returns the grid as a list of rows: board[row] is the list of holds (row, col)."""
+    if version not in _boards:
+        cfg = commons.board_config(version)
+        _boards[version] = [[(x, y) for y in range(cfg["cols"])] for x in range(cfg["rows"])]
+    return _boards[version]
 
 
 def get_weight_gaussian(distance: float, mu: float = (ENVERGURE - 22)/2, sigma: float = (ENVERGURE - 22)/4) -> float:
@@ -26,23 +33,31 @@ def get_weight_gaussian(distance: float, mu: float = (ENVERGURE - 22)/2, sigma: 
 def get_boulder(span: int = ENVERGURE, hold_types: list = None, version = "2019", dispersion: float = 0.25) -> list[str]:
     """ Converts a list of holds to a string representation. Optionally filter by hold_types."""
     holds_data = commons.load_holds_data(version)
-    boulder = get_next_hold(span=span, hold_types=hold_types, holds_data=holds_data, start=True, dispersion=dispersion)
-    return [chr(65 + y) + str(x+1) for x,y in boulder]
+    boulder = get_next_hold(span=span, hold_types=hold_types, holds_data=holds_data, start=True, dispersion=dispersion, version=version)
+    return [commons.get_hold_name(hold) for hold in boulder]
 
 
-def get_next_hold(previous: tuple[int, int] | None = None, span: int=ENVERGURE, hold_types: list = None, holds_data: list = None, start: bool = False, dispersion: float = 0.25) -> list[tuple[int, int]]:
+def get_next_hold(previous: tuple[int, int] | None = None, span: int=ENVERGURE, hold_types: list = None, holds_data: list = None, start: bool = False, dispersion: float = 0.25, version: str = "2019") -> list[tuple[int, int]]:
     """ Returns the next hold to grab based on the previous hold, optionally filtering by hold_types."""
-    candidates = [[hold for hold in row if commons.get_hold_name(hold) in holds_data] for row in (board[:6] if start else board[previous[0] + 1:])]
+    cfg = commons.board_config(version)
+    grid = board_for(version)
+    rows = grid[cfg["start_rows"][0]:cfg["start_rows"][1]] if start else grid[previous[0] + 1:]
+    # empty holds_data (board with no hold data yet) -> generate on the full grid
+    if holds_data:
+        candidates = [[hold for hold in row if commons.get_hold_name(hold) in holds_data] for row in rows]
+    else:
+        candidates = rows
     if previous is None:
-        # prise de départ au hasard en dessous de la 6eme rangee
+        # prise de départ au hasard dans la zone de départ (start_rows)
         if hold_types and holds_data:
             candidates = [[hold for hold in row if holds_data.get(commons.get_hold_name(hold), {})["type"] in hold_types] for row in candidates]
         candidates = [row for row in candidates if row]  # drop rows without a matching hold
         if not candidates:
             raise ValueError("No holds found matching the specified types.")
         hold = random.choice(random.choice(candidates))
-        start = not holds_data[commons.get_hold_name(hold)]["can_match"]
-    elif previous[0] == SIZE[0] - 1:
+        if holds_data:
+            start = not holds_data[commons.get_hold_name(hold)]["can_match"]
+    elif previous[0] == cfg["rows"] - 1:
         # fin du mur
         return []
     else:
@@ -52,7 +67,7 @@ def get_next_hold(previous: tuple[int, int] | None = None, span: int=ENVERGURE, 
         sigma = mu * dispersion 
         for row in candidates:
             for new in row:
-                distance = commons.get_distance_pos(previous, new)
+                distance = commons.get_distance_pos(previous, new, version)
                 # restriction a uniquement les prises au dessus de la precedente
                 # et a une distance inferieure à l'envergure
                 if distance < (span - 22):
@@ -69,7 +84,7 @@ def get_next_hold(previous: tuple[int, int] | None = None, span: int=ENVERGURE, 
         start = False
         previous = previous if start and hold[1:] < previous[1:] else hold #
     # on ajoute la prise courante à la liste des prises
-    return [hold] + get_next_hold(hold, span, hold_types, holds_data, start=start, dispersion=dispersion)
+    return [hold] + get_next_hold(hold, span, hold_types, holds_data, start=start, dispersion=dispersion, version=version)
 
 
 def main():

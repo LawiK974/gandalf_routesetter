@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <nav class="navbar navbar-expand-lg bg-warning">
     <div class="container-fluid">
-        <h1><a class="navbar-brand" href="#">Gandalf Moonboard Routesetter</a></h1>
+        <h1><a class="navbar-brand" href="#">Gandalf Board Routesetter</a></h1>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
             aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
@@ -18,6 +18,7 @@
                 <li class="nav-item"><a class="nav-link" href="{{ url_for('hello_world', version='2016') }}">2016 40°</a>
                 <li class="nav-item"><a class="nav-link" href="{{ url_for('hello_world', version='2017') }}">2017 40°</a>
                 <li class="nav-item"><a class="nav-link" href="{{ url_for('hello_world') }}">2019 40°</a>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('hello_world', version='tb2') }}">TB2 12x12</a>
                 <li class="nav-item"><a class="nav-link disabled" href="#">2023 40°</a>
             </ul>
         </div>

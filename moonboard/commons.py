@@ -18,10 +18,42 @@ HOLDS_EVAL_PATH = {
   "2019": os.path.join(SCRIPT_PATH, "../dataset/2019.csv"),
   "2016": os.path.join(SCRIPT_PATH, "../dataset/2016.csv"),
   "2017": os.path.join(SCRIPT_PATH, "../dataset/2017.csv"),
+  "tb2": os.path.join(SCRIPT_PATH, "../dataset/tb2.csv"),
 }
 ENVERGURE = 170  # Default span for the beta search
 INSERT_DISTANCE = 20  # cm entre les prises
 SIZE = (18, 11)  # moonboard classique
+
+# Grid geometry per board version: rows x cols, and hold spacing in cm.
+# dx = horizontal spacing (between columns), dy = vertical spacing (between rows).
+# tb2 = Tension Board 2 12x12: 12 ft panel = 365.76 cm, 33 cols x 35 rows, cell-centered grid.
+# foot_rows: bottom rows reserved as footholds (drawn in the foot-only color).
+# start_rows: (lo, hi) row-index slice the setter uses as the starting-hands zone.
+BOARDS = {
+    "2016": {"rows": 18, "cols": 11, "dx": 20.0, "dy": 20.0, "foot_rows": 0, "start_rows": (0, 6)},
+    "2017": {"rows": 18, "cols": 11, "dx": 20.0, "dy": 20.0, "foot_rows": 0, "start_rows": (0, 6)},
+    "2019": {"rows": 18, "cols": 11, "dx": 20.0, "dy": 20.0, "foot_rows": 0, "start_rows": (0, 6)},
+    "tb2": {"rows": 35, "cols": 33, "dx": 365.76 / 33, "dy": 365.76 / 35, "foot_rows": 6, "start_rows": (6, 8)},
+}
+
+
+def board_config(version: str = "2019") -> dict:
+    """ Returns the grid geometry (rows, cols, dx, dy) of a board version."""
+    return BOARDS.get(version, BOARDS["2019"])
+
+
+def col_letters(col: int) -> str:
+    """ 0-based column index to column letters: 0-25 -> A-Z, 26+ -> AA, AB, ..."""
+    if col < 26:
+        return chr(65 + col)
+    return "A" + chr(65 + col - 26)
+
+
+def col_index(letters: str) -> int:
+    """ Column letters to 0-based column index (inverse of col_letters)."""
+    if len(letters) == 1:
+        return ord(letters) - 65
+    return 26 + ord(letters[1]) - 65
 
 GRADE_MAP = {
     "6A+": 0,
@@ -43,19 +75,25 @@ GRADE_MAP = {
 
 
 def sort_boulder_holds(boulder):
-    """ Sorts the boulder holds in a specific order."""
-    return sorted(set(boulder), key=lambda x: ord(x[0]) - 65 + int(x[1:]) * 100)
+    """ Sorts the boulder holds by row, then column."""
+    def key(hold):
+        row, col = hold_name_to_pos(hold)
+        return row * 100 + col
+    return sorted(set(boulder), key=key)
 
 
-def get_distance_pos(a: tuple, b: tuple) -> float:
-    return float(np.linalg.norm(np.array(a) - np.array(b))) * INSERT_DISTANCE
+def get_distance_pos(a: tuple, b: tuple, version: str = "2019") -> float:
+    """ Distance in cm between two hold positions given as (row, col)."""
+    cfg = board_config(version)
+    d_row, d_col = a[0] - b[0], a[1] - b[1]
+    return float(np.sqrt((d_row * cfg["dy"]) ** 2 + (d_col * cfg["dx"]) ** 2))
 
 
-def get_distance(a: str, b: str) -> float:
+def get_distance(a: str, b: str, version: str = "2019") -> float:
     """ Calculates the distance between two holds in cm."""
     a_row, a_col = hold_name_to_pos(a)
     b_row, b_col = hold_name_to_pos(b)
-    return get_distance_pos((a_row, a_col), (b_row, b_col))
+    return get_distance_pos((a_row, a_col), (b_row, b_col), version)
 
 
 def get_hold_difficulty(hand: str, hold_data: dict) -> float:
@@ -95,15 +133,14 @@ def load_holds_data(version="2019"):
 
 
 def get_hold_name(hold: tuple[int, int]) -> str:
-    """ Returns the name of a hold given its coordinates."""
-    return chr(65 + hold[1]) + str(hold[0] + 1)
+    """ Returns the name of a hold given its (row, col) coordinates."""
+    return col_letters(hold[1]) + str(hold[0] + 1)
 
 
 def hold_name_to_pos(hold_name: str) -> tuple[int, int]:
-    """ Converts a hold name to its position on the board."""
-    col = ord(hold_name[0]) - 65
-    row = int(hold_name[1:]) - 1
-    return (row, col)
+    """ Converts a hold name (e.g. "A1", "AA5") to its (row, col) position."""
+    split = next((i for i, ch in enumerate(hold_name) if ch.isdigit()), len(hold_name))
+    return (int(hold_name[split:]) - 1, col_index(hold_name[:split]))
 
 
 def load_boulders_from_dataset(dataset_path=DATASET_PATH, version="2019"):
