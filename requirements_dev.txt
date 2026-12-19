@@ -1,7 +1,9 @@
 numpy
 scipy
 flask
+flask_limiter
 unique-names-generator
 matplotlib
 scikit-learn
 seaborn
+pytest
