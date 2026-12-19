@@ -37,8 +37,9 @@ def get_next_hold(previous: tuple[int, int] | None = None, span: int=ENVERGURE, 
         # prise de départ au hasard en dessous de la 6eme rangee
         if hold_types and holds_data:
             candidates = [[hold for hold in row if holds_data.get(commons.get_hold_name(hold), {})["type"] in hold_types] for row in candidates]
-            if not candidates:
-                raise ValueError("No holds found matching the specified types.")
+        candidates = [row for row in candidates if row]  # drop rows without a matching hold
+        if not candidates:
+            raise ValueError("No holds found matching the specified types.")
         hold = random.choice(random.choice(candidates))
         start = not holds_data[commons.get_hold_name(hold)]["can_match"]
     elif previous[0] == SIZE[0] - 1:

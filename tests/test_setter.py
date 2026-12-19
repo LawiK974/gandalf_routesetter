@@ -46,6 +46,13 @@ def test_get_boulder_filters_by_hold_types(holds_data):
     assert all(holds_data[h]["type"] == "jug" for h in boulder)
 
 
+def test_get_boulder_with_sparse_hold_types():
+    # jug holds are sparse: rows without any jug must be skipped, not crash
+    random.seed(7)
+    boulder = setter.get_boulder(span=170, hold_types=["jug"], version="2019")
+    assert boulder
+
+
 def test_get_next_hold_stops_at_top_row(holds_data):
     result = setter.get_next_hold(previous=(commons.SIZE[0] - 1, 0), span=170, holds_data=holds_data)
     assert result == []
