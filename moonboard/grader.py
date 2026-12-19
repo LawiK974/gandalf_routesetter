@@ -11,14 +11,13 @@ import torch.optim as optim
 import sys
 import json
 import csv
+import random
+from collections import Counter, defaultdict
 try:
     import commons
     import sklearn.metrics as skmetrics
     import seaborn as sns
     import matplotlib.pyplot as plt
-    from collections import Counter
-    from collections import defaultdict
-    import random
 except:
     from . import commons
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
