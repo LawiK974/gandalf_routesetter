@@ -119,10 +119,10 @@ def get_hold_difficulty(hand: str, hold_data: dict) -> float:
 
 
 def load_holds_data(version="2019"):
-    """ Loads holds data from the dataset."""
+    """ Loads holds data from the dataset. Foot holds are excluded: never usable by hand."""
     with open(HOLDS_EVAL_PATH[version], 'r') as file:
         reader = csv.DictReader(file)
-        dataset = {row["hold"]: row for row in reader}
+        dataset = {row["hold"]: row for row in reader if row["type"] != "foot"}
     new_dataset = dataset.copy()  # Create a copy of the dataset to avoid modifying the original
     for hold in dataset:
         # Convert can_match to boolean for easier evaluation

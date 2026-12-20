@@ -53,6 +53,19 @@ def test_load_holds_data_reads_csv_with_hand_variants():
     assert isinstance(holds_data["RA1"]["difficulty"], float)
 
 
+def test_load_holds_data_excludes_foot_holds(tmp_path, monkeypatch):
+    csv_path = tmp_path / "foot_test.csv"
+    csv_path.write_text(
+        "X,Y,hold,type,texture,orientation,can_match\n"
+        "6,0,A7,jug,black,N,True\n"
+        "34,0,A35,foot,black,N,True\n"
+    )
+    monkeypatch.setitem(commons.HOLDS_EVAL_PATH, "tb2", str(csv_path))
+    holds_data = commons.load_holds_data("tb2")
+    assert "A7" in holds_data
+    assert "A35" not in holds_data
+
+
 def test_load_boulders_from_dataset_parses_structure(tmp_path):
     dataset = {
         "data": [
