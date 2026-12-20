@@ -1,3 +1,4 @@
+import csv
 import random
 
 import pytest
@@ -82,7 +83,15 @@ def test_tb2_multiletter_hold_name_roundtrip():
     assert commons.col_index("AG") == 32
 
 
-def test_tb2_boulder_generated_on_full_grid():
+@pytest.fixture
+def empty_tb2_dataset(tmp_path, monkeypatch):
+    # dataset/tb2.csv is being filled by the user: tests must not depend on its state
+    csv_path = tmp_path / "tb2.csv"
+    csv_path.write_text("X,Y,hold,type,texture,orientation,can_match\n")
+    monkeypatch.setitem(commons.HOLDS_EVAL_PATH, "tb2", str(csv_path))
+
+
+def test_tb2_boulder_generated_on_full_grid(empty_tb2_dataset):
     # tb2 has no hold data yet: generation must work on the full grid
     random.seed(42)
     boulder = setter.get_boulder(span=170, version="tb2")
@@ -95,7 +104,7 @@ def test_tb2_boulder_generated_on_full_grid():
         assert 0 <= col < cfg["cols"]
 
 
-def test_tb2_start_holds_in_confirmed_zone():
+def test_tb2_start_holds_in_confirmed_zone(empty_tb2_dataset):
     # confirmed by user: the two starting hands are between rows 7 and 17 (0-indexed 6..16)
     random.seed(42)
     boulder = setter.get_boulder(span=170, version="tb2")
@@ -106,3 +115,19 @@ def test_tb2_start_holds_in_confirmed_zone():
     for h in boulder[:2]:
         row, col = commons.hold_name_to_pos(h)
         assert lo <= row < hi
+
+
+def test_save_hold_data_roundtrip(tmp_path, monkeypatch):
+    csv_path = tmp_path / "tb2_test.csv"
+    monkeypatch.setitem(commons.HOLDS_EVAL_PATH, "tb2", str(csv_path))
+    commons.save_hold_data("tb2", "AA5", "jug", "black", "SW", True)
+    assert commons.load_holds_raw("tb2")["AA5"] == {
+        "type": "jug", "texture": "black", "orientation": "SW", "can_match": True,
+    }
+    # re-saving the same hold updates in place (no duplicate row)
+    commons.save_hold_data("tb2", "AA5", "crimp", "white", "N", False)
+    with open(csv_path) as f:
+        hold_rows = [r for r in csv.reader(f) if r and r[2] == "AA5"]
+    assert len(hold_rows) == 1
+    assert commons.load_holds_raw("tb2")["AA5"]["type"] == "crimp"
+    assert commons.load_holds_raw("tb2")["AA5"]["can_match"] is False

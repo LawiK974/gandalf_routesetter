@@ -16,6 +16,9 @@ import flask_limiter.util as flutil
 
 app = Flask(__name__)
 
+# Dev-only hold editor: set TB2_DEV_FILL=1 to expose the fill-holds tool.
+DEV_FILL = os.environ.get("TB2_DEV_FILL", "").lower() in ("1", "true", "yes")
+
 limiter = flask_limiter.Limiter(
     key_func=flutil.get_remote_address,
     app=app,
@@ -51,7 +54,39 @@ def hello_world(version="2019"):
         foot_rows=cfg.get("foot_rows", 0),
         start_row_lo=cfg["start_rows"][0],
         start_row_hi=cfg["start_rows"][1],
+        dev_fill=DEV_FILL,
     )
+
+
+@app.route("/holds-data/<version>")
+@limiter.exempt
+def holds_data(version):
+    """Filled-cell data for the grid overlay (hold name -> attributes)."""
+    return commons.load_holds_raw(version)
+
+
+@app.route("/save-hold", methods=["POST"])
+@limiter.limit("60 per minute")
+def save_hold():
+    """Dev-only: write one hold row to the version CSV."""
+    if not DEV_FILL:
+        return {"error": "Hold editing is disabled."}, 403
+    data = request.get_json(silent=True) or {}
+    version = data.get("version", "2019")
+    hold = data.get("hold")
+    if not hold:
+        return {"error": "Missing hold."}, 400
+    try:
+        commons.save_hold_data(
+            version, hold,
+            data.get("type", ""), data.get("texture", ""),
+            data.get("orientation", ""), data.get("can_match", False),
+        )
+        return {"error": None}
+    except Exception as e:
+        traceback.print_exc()
+        return {"error": str(e)}, 500
+
 
 def _get_similar_boulders(boulder, version):
     if version not in commons.DATASET_PATH:

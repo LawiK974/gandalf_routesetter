@@ -132,6 +132,53 @@ def load_holds_data(version="2019"):
     return new_dataset
 
 
+def load_holds_raw(version="2019"):
+    """Raw CSV rows keyed by hold name, no L/R mirror variants."""
+    data = {}
+    path = HOLDS_EVAL_PATH[version]
+    if not os.path.exists(path):
+        return data
+    with open(path, 'r') as file:
+        for row in csv.DictReader(file):
+            if row.get('hold'):
+                data[row['hold']] = {
+                    'type': row['type'],
+                    'texture': row['texture'],
+                    'orientation': row['orientation'],
+                    'can_match': row['can_match'].lower() == "true",
+                }
+    return data
+
+
+CSV_HEADER = ["X", "Y", "hold", "type", "texture", "orientation", "can_match"]
+
+
+def save_hold_data(version, hold, type_, texture, orientation, can_match):
+    """Write one hold row to the version CSV (dev tool). Creates the file if missing."""
+    path = HOLDS_EVAL_PATH[version]
+    row, col = hold_name_to_pos(hold)
+    existing = []
+    if os.path.exists(path):
+        with open(path, 'r', newline='') as f:
+            existing = [r for r in csv.reader(f) if r]
+    if existing and existing[0][0].strip().upper() == "X":
+        header, data_rows = existing[0], existing[1:]
+    else:
+        header, data_rows = CSV_HEADER, existing
+    new_row = [str(col), str(row), hold, type_, texture, orientation,
+               "True" if can_match in (True, "True", "true", "TRUE") else "False"]
+    for i, r in enumerate(data_rows):
+        if len(r) >= 3 and r[2] == hold:
+            data_rows[i] = new_row
+            break
+    else:
+        data_rows.append(new_row)
+    with open(path, 'w', newline='') as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(data_rows)
+
+
 def get_hold_name(hold: tuple[int, int]) -> str:
     """ Returns the name of a hold given its (row, col) coordinates."""
     return col_letters(hold[1]) + str(hold[0] + 1)
