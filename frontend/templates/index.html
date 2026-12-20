@@ -67,6 +67,53 @@
         <button id="get_beta" type="button" class="btn btn-info ms-2" {% if not has_dataset %}style="display:none;"{% endif %}>Get Beta</button>
         <button id="predict_grade" type="button" class="btn btn-success ms-2" {% if not has_dataset %}style="display:none;"{% endif %}>Predict Grade</button>
         <button id="toggle-edit-mode" type="button" class="btn btn-secondary ms-2">Edit Boulder</button>
+        {% if dev_fill %}
+        <button id="toggle-fill-mode" type="button" class="btn btn-secondary ms-2">Fill Holds</button>
+        <div id="fill-form" style="display:none;" class="mt-2 p-2 border rounded bg-light">
+            <b>Fill hold: <span id="fill-hold-name"></span></b>
+            <div class="mt-1">
+                <label for="fill-type">Type:</label>
+                <select id="fill-type">
+                    <option value="jug">jug</option>
+                    <option value="microjug">microjug</option>
+                    <option value="pinch">pinch</option>
+                    <option value="micropinch">micropinch</option>
+                    <option value="crimp">crimp</option>
+                    <option value="sloper">sloper</option>
+                    <option value="pocket">pocket</option>
+                    <option value="foot">foot</option>
+                </select>
+                <label for="fill-texture" class="ms-2">Texture:</label>
+                <select id="fill-texture">
+                    <option value="black">black</option>
+                    <option value="white">white</option>
+                    <option value="red">red</option>
+                    <option value="yellow">yellow</option>
+                    <option value="wooda">wooda</option>
+                    <option value="woodb">woodb</option>
+                    <option value="woodc">woodc</option>
+                </select>
+            </div>
+            <div class="mt-1">
+                <label for="fill-orientation">Orientation:</label>
+                <select id="fill-orientation">
+                    <option value="N">N</option>
+                    <option value="S">S</option>
+                    <option value="NE">NE</option>
+                    <option value="NW">NW</option>
+                    <option value="E">E</option>
+                    <option value="W">W</option>
+                    <option value="SE">SE</option>
+                    <option value="SW">SW</option>
+                </select>
+                <label class="ms-2"><input type="checkbox" id="fill-can-match"> Can match</label>
+            </div>
+            <div class="mt-1">
+                <button id="fill-save" type="button" class="btn btn-primary">Save</button>
+                <button id="fill-cancel" type="button" class="btn btn-secondary ms-2">Cancel</button>
+            </div>
+        </div>
+        {% endif %}
         <div>
             <p>Generated Boulder: <span id="generated-boulder"></span></p>
             <p>Predicted Grade: <br><span id="predicted-grade"></span></p>
@@ -97,10 +144,15 @@
 <script>
     const COLS = {{ cols }};
     const ROWS = {{ rows }};
-    const HOLD_STATE_COLORS = { green: '#00FF00', blue: '#0000FF', red: '#FF0000', foot: '#FFA500' };
-    const FOOT_ROWS = {{ foot_rows }};
+    const HOLD_STATE_COLORS = { green: '#00FF00', blue: '#0000FF', red: '#FF0000', foot: '#FFA500', filled: '#FF00FF' };
     const START_ROW_LO = {{ start_row_lo }};
     const START_ROW_HI = {{ start_row_hi }};
+
+    // Filled cells from the CSV (hold name -> attributes). Empty cells are weight-0 for generation
+    // and not selectable in edit mode.
+    let filledHolds = new Map();
+    let isFillMode = false;
+    let fillHold = null;
 
     // Column naming mirrors the backend: cols 0-25 -> A-Z, cols 26+ -> AA, AB, ... (e.g. Tension Board 33 cols)
     function colFromLetters(letters) {
@@ -170,20 +222,22 @@
             svg.appendChild(line);
         }
 
-        // Foot-only zone: every grid cell below the start zone is a foothold (tb2)
-        for (let row = 0; row < FOOT_ROWS; row++) {
-            for (let col = 0; col < COLS; col++) {
-                const fx = OFFSET_LEFT + col * cellWidth + cellWidth / 2;
-                const fy = OFFSET_TOP + (ROWS - row - 1) * cellHeight + cellHeight / 2;
-                const footCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                footCircle.setAttribute('cx', fx);
-                footCircle.setAttribute('cy', fy);
-                footCircle.setAttribute('r', cellWidth * 0.45);
-                footCircle.setAttribute('fill', 'none');
-                footCircle.setAttribute('stroke', HOLD_STATE_COLORS.foot);
-                footCircle.setAttribute('stroke-width', '2');
-                svg.appendChild(footCircle);
-            }
+        // Filled cells (from the CSV): magenta dot so filled vs empty is visible.
+        // Skipped when every cell is filled (moonboard 2019) to avoid clutter.
+        if (filledHolds.size > 0 && filledHolds.size < COLS * ROWS) {
+            filledHolds.forEach((attrs, hold) => {
+                const col = colFromHold(hold);
+                const row = rowFromHold(hold);
+                if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+                const cx = OFFSET_LEFT + col * cellWidth + cellWidth / 2;
+                const cy = OFFSET_TOP + (ROWS - row - 1) * cellHeight + cellHeight / 2;
+                const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                dot.setAttribute('cx', cx);
+                dot.setAttribute('cy', cy);
+                dot.setAttribute('r', cellWidth * 0.3);
+                dot.setAttribute('fill', attrs && attrs.type === 'foot' ? HOLD_STATE_COLORS.foot : HOLD_STATE_COLORS.filled);
+                svg.appendChild(dot);
+            });
         }
 
         // Draw circles for selected holds
@@ -315,11 +369,109 @@
     }
 
     document.querySelector('#grid-overlay').addEventListener('click', function (event) {
+        if (isFillMode) {
+            const hold = pixelToHold(event.offsetX, event.offsetY);
+            openFillForm(hold);
+            return;
+        }
         if (!isEditMode) return;
         const hold = pixelToHold(event.offsetX, event.offsetY);
+        // Empty cells (not in the CSV) are not selectable for boulder editing.
+        if (filledHolds.size > 0 && !filledHolds.has(hold)) return;
         cycleHoldState(hold);
         renderManualHolds();
     });
+
+    // ---- Fill-holds mode (dev tool) ----
+    function loadFilledHolds() {
+        return fetch(`/holds-data/{{ version }}`)
+            .then(r => r.json())
+            .then(data => { filledHolds = new Map(Object.entries(data)); })
+            .catch(() => { filledHolds = new Map(); });
+    }
+
+    function openFillForm(hold) {
+        fillHold = hold;
+        document.getElementById('fill-hold-name').textContent = hold;
+        const existing = filledHolds.get(hold);
+        document.getElementById('fill-type').value = existing ? existing.type : 'jug';
+        document.getElementById('fill-texture').value = existing ? existing.texture : 'black';
+        document.getElementById('fill-orientation').value = existing ? existing.orientation : 'N';
+        document.getElementById('fill-can-match').checked = existing ? existing.can_match : false;
+        document.getElementById('fill-form').style.display = 'block';
+    }
+
+    function closeFillForm() {
+        document.getElementById('fill-form').style.display = 'none';
+        fillHold = null;
+    }
+
+    function exitFillMode() {
+        isFillMode = false;
+        closeFillForm();
+        const overlay = document.querySelector('#grid-overlay');
+        overlay.style.pointerEvents = 'none';
+        overlay.style.cursor = 'default';
+        const btn = document.getElementById('toggle-fill-mode');
+        if (btn) {
+            btn.textContent = 'Fill Holds';
+            btn.classList.replace('btn-warning', 'btn-secondary');
+        }
+        const editBtn = document.getElementById('toggle-edit-mode');
+        if (editBtn) editBtn.disabled = false;
+    }
+
+    document.getElementById('fill-save').addEventListener('click', function () {
+        if (!fillHold) return;
+        const payload = {
+            version: '{{ version }}',
+            hold: fillHold,
+            type: document.getElementById('fill-type').value,
+            texture: document.getElementById('fill-texture').value,
+            orientation: document.getElementById('fill-orientation').value,
+            can_match: document.getElementById('fill-can-match').checked,
+        };
+        fetch('/save-hold', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        })
+            .then(r => r.json())
+            .then(data => {
+                if (data.error) {
+                    document.getElementById('fill-hold-name').textContent = 'Error: ' + data.error;
+                    return;
+                }
+                closeFillForm();
+                loadFilledHolds().then(() => {
+                    if (isEditMode) renderManualHolds();
+                    else drawGridOverlay([]);
+                });
+            })
+            .catch(err => {
+                document.getElementById('fill-hold-name').textContent = 'Error: ' + err;
+            });
+    });
+
+    document.getElementById('fill-cancel').addEventListener('click', closeFillForm);
+
+    const toggleFillBtn = document.getElementById('toggle-fill-mode');
+    if (toggleFillBtn) {
+        toggleFillBtn.addEventListener('click', function () {
+            if (!isFillMode) {
+                isFillMode = true;
+                const overlay = document.querySelector('#grid-overlay');
+                overlay.style.pointerEvents = 'auto';
+                overlay.style.cursor = 'pointer';
+                this.textContent = 'Stop Filling';
+                this.classList.replace('btn-secondary', 'btn-warning');
+                const editBtn = document.getElementById('toggle-edit-mode');
+                if (editBtn) editBtn.disabled = true;
+            } else {
+                exitFillMode();
+            }
+        });
+    }
 
     document.querySelector('#toggle-edit-mode').addEventListener('click', function () {
         const generateBtn = document.querySelector('#generate_boulder');
@@ -337,6 +489,8 @@
             generateBtn.disabled = true;
             betaBtn.disabled = true;
             predictBtn.disabled = true;
+            const fillBtn = document.getElementById('toggle-fill-mode');
+            if (fillBtn) fillBtn.disabled = true;
             overlay.style.pointerEvents = 'auto';
             overlay.style.cursor = 'pointer';
             this.textContent = 'Validate Boulder';
@@ -350,6 +504,8 @@
             generateBtn.disabled = false;
             betaBtn.disabled = false;
             predictBtn.disabled = false;
+            const fillBtn = document.getElementById('toggle-fill-mode');
+            if (fillBtn) fillBtn.disabled = false;
             this.textContent = 'Edit Boulder';
             this.classList.replace('btn-primary', 'btn-secondary');
             isEditMode = false;
@@ -572,15 +728,14 @@
         });
     });
 
-    // Draw grid overlay after image loads
+    // Draw grid overlay after image loads (including filled-cell markers)
     window.addEventListener('load', function () {
         const img = document.querySelector('#moonboard-image');
+        const redraw = () => loadFilledHolds().then(() => drawGridOverlay([]));
         if (img.complete) {
-            drawGridOverlay([]);
+            redraw();
         } else {
-            img.addEventListener('load', function () {
-                drawGridOverlay([]);
-            });
+            img.addEventListener('load', redraw);
         }
     });
     document.querySelector('#predict_grade').addEventListener('click', function () {
