@@ -114,9 +114,11 @@ def generate_boulder():
         hold_types = None
     try:
         boulder = setter.get_boulder(span=span, hold_types=hold_types, version=version, dispersion=dispersion)
+        feet = setter.get_feet(boulder, version)
         similar_boulders, score = _get_similar_boulders(boulder, version)
         return {
             "boulder": ','.join(boulder),  # Convert holds to comma-separated string
+            "feet": feet,  # flat list of footholds (empty on moonboard = kickboard)
             "score": f"{score*100:.2f}%",
             "similar": similar_boulders,
             "error": None
@@ -125,6 +127,7 @@ def generate_boulder():
         traceback.print_exc()
         return {
             "boulder": '',
+            "feet": [],
             "score": '',
             "similar": [],
             "error": "An internal error has occurred."
@@ -174,7 +177,7 @@ def get_beta(version="2019"):
     boulder = json.loads(request.args.get('boulder'))
     if not boulder:
         return {"error": "Missing boulder parameter."}, 400
-    start = boulder[:2] if int(boulder[1][1:]) <= 6 else boulder[:1]
+    start = boulder[:2] if commons.in_start_zone(boulder[1], version) else boulder[:1]
     boulder_dict = {
         "holds": boulder,
         "start": start,
@@ -215,7 +218,7 @@ def predict_grade(version="2019"):
     # Build a fake boulder dict for prediction
     if not os.path.exists(simple_model):
         return {"error": "No trained model found."}, 500
-    start = boulder[:2] if int(boulder[1][1:]) <= 6 else boulder[:1]
+    start = boulder[:2] if commons.in_start_zone(boulder[1], version) else boulder[:1]
     boulder_dict = {
         "holds": boulder,
         "start": start,

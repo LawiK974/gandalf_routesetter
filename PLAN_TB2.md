@@ -27,6 +27,16 @@ Block generation must work. No grader training data yet.
 - `frontend/static/tb2.png`: real PNG converted from the user's AVIF, cropped to the wall square.
 - Tests: tb2 generation, AA5 round-trip, distances, /tb2 render, tb2 start-zone lock. **68 tests pass**.
 
+## Done (this session, on tb2-support)
+- `commons.in_start_zone(hold, version)`: board-aware start-zone check (moonboard rows 1-6, tb2 rows 7-17). Replaced the hardcoded moonboard `<=6`/`<6` thresholds in `frontend/app.py` (get_beta, predict_grade) and `moonboard/beta.py`. Test `test_in_start_zone_matches_board_config`.
+- `setter.DOIGTS_CM = 11`: reach formula made explicit (`span - 2*DOIGTS_CM`), replaces the magic `22`. Board-independent; tb2 lattice (dx≈11.08, dy≈10.45) confirmed correct by user.
+- Foothold generation `setter.get_feet(boulder, version)` → flat list of foot-only holds:
+  - moonboard → `[]` (kickboard, no-op).
+  - tb2 start feet: random 1-2 (`random.choice([1,2])`), foot zone (rows 1-6), column within ±3 of the start hand.
+  - tb2 mid feet: for each hand hold after the start, `random.choice` among foot-only holds below it within `MID_FOOT_REACH = 40 cm`.
+  - `/generate` returns `feet` (flat list, no start/mid split); error case returns `feet: []`. Tests `test_get_feet_moonboard_is_noop`, `test_get_feet_tb2_start_and_mid`. **77 tests pass.**
+- `dataset/tb2.csv` filled with ~124 real holds (user, item 2).
+
 ## Environment / how to run
 - Python: use `.venv/bin/python` (system python3.15 lacks scipy).
 - Server: `.venv/bin/python -m flask --app frontend/app.py run --host 127.0.0.1 --port 5001 --debug` (was running on 5001).
@@ -39,21 +49,17 @@ Block generation must work. No grader training data yet.
 - `frontend/static/12x12tb2spray.png` (original AVIF, misnamed .png) is intentionally left untracked.
 
 ## Rest of the plan (to do)
-1. **Confirm assumptions — DONE (user-confirmed)**: foot color = orange `#FFA500`; foot zone = rows 1–6; starting hands = rows 7–17 (`start_rows=(6,17)`). Applied in commit `42bdbe8` + test `test_tb2_start_holds_in_confirmed_zone`.
-2. **Hold dataset for tb2** (`dataset/tb2.csv`):
-   - Fill with real hold positions/types from the spray layout (`X,Y,hold,type,texture,orientation,can_match`).
-   - Needs extracting hold positions from `tb2.png` (staggered spray pattern) — an annotation task.
-   - Once filled, the existing membership filter in the setter auto-respects empty cells.
-3. **Grader / beta / similar-boulders for tb2**:
-   - Currently graceful errors + hidden UI cards (no data/model).
-   - Needs training data (item 2) + a trained grade model + beta/similar data.
-4. **Foot-only color refinement**:
-   - Currently the foot zone is a zone (all cells rows 1–6 orange). Once hold data exists, color only actual footholds.
-5. **Grid alignment**:
-   - Generated holds follow a clean 33×35 lattice; real spray holds are staggered. The overlay is a visual guide, not pixel-perfect. If pixel-perfect alignment is wanted, add per-row offsets or a hold-position map.
-6. **More tests** as features grow.
-7. **Merge / push**: after browser validation + review, merge `tb2-support` and push (currently blocked).
+1. **tb2 hold dataset** (`dataset/tb2.csv`, in progress — user):
+   - ~124 holds filled. Remaining: verify positions/types; ensure foot-only holds are tagged so feet generation has enough coverage (start zone + mid-wall); mark `can_match` for start pairs only if two-hand starts are ever wanted.
+2. **Frontend — draw generated feet**: `/generate` now returns a flat `feet` list. Render them as available footholds (orange), distinct from the foot-zone shading. No start/mid split needed — just "available feet".
+3. **Grader / similar-boulders for tb2** (beta explicitly OUT of scope per user):
+   - Train a grade model + wire `feet` into grader/similar when tb2 is supported. Currently graceful errors + hidden UI cards (no data/model).
+4. **P6 dead code in `setter.py`** (decision pending):
+   - `previous = previous if start and ... else hold` is dead (recursion passes `hold`, never `previous`); `can_match`/`start` effectively unused → single-hand start only. Decide: remove (Option A) or implement two-hand start pairs (Option B, needs start-pair data).
+   - `INSERT_DISTANCE = 20` defined but unused → remove, or use as min spacing between consecutive hand holds.
+5. **Grid alignment** (optional): generated holds follow the 33×35 lattice; real spray holds are staggered. Pixel-perfect overlay would need per-row offsets / a hold-position map.
+6. **Merge / push**: after browser validation + review, merge `tb2-support` and push (currently blocked — do NOT push until user validates in browser).
 
 ## Confirmed vs open
-- **Confirmed**: foot color = orange; foot zone = rows 1–6; starting hands = rows 7–17.
-- **Open**: Will you provide tb2 hold data (CSV), or should hold positions be extracted from the image?
+- **Confirmed**: foot color = orange; foot zone = rows 1-6; starting hands = rows 7-17; tb2 lattice (33×35, dx≈11.08/dy≈10.45) correct; beta support OUT of scope for tb2; feet shown as a flat "available feet" list (no start/mid split).
+- **Open**: `MID_FOOT_REACH` value (currently 40 cm); P6 dead-code decision (remove vs two-hand start); whether to draw the generated feet in the frontend now.

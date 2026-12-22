@@ -190,6 +190,13 @@ def hold_name_to_pos(hold_name: str) -> tuple[int, int]:
     return (int(hold_name[split:]) - 1, col_index(hold_name[:split]))
 
 
+def in_start_zone(hold_name: str, version: str = "2019") -> bool:
+    """ True if the hold lies in the board's starting-hands zone (row numbers in names are 1-indexed). """
+    row = hold_name_to_pos(hold_name)[0]  # 0-based row index
+    lo, hi = board_config(version)["start_rows"]
+    return lo <= row < hi
+
+
 def load_boulders_from_dataset(dataset_path=DATASET_PATH, version="2019"):
     """Load boulders from a JSON file."""
     boulder_list = []

@@ -11,6 +11,8 @@ except:
 
 INSERT_DISTANCE = 20  # cm entre les prises
 ENVERGURE = 170
+DOIGTS_CM = 11  # average finger length; reach budget = span - 2*DOIGTS_CM (fingers closed on holds)
+MID_FOOT_REACH = 40  # cm: a mid-route foothold must sit this close below a hand hold
 
 _boards = {}
 
@@ -23,11 +25,11 @@ def board_for(version: str = "2019"):
     return _boards[version]
 
 
-def get_weight_gaussian(distance: float, mu: float = (ENVERGURE - 22)/2, sigma: float = (ENVERGURE - 22)/4) -> float:
+def get_weight_gaussian(distance: float, mu: float = (ENVERGURE - 2 * DOIGTS_CM) / 2, sigma: float = (ENVERGURE - 2 * DOIGTS_CM) / 4) -> float:
     """ Returns a weight according to a gaussian distribution."""
     # par défaut mu est la moitié de l'envergure
     # et sigma est un quart de l'envergure (68% des prises seront entre mu-sigma et mu+sigma)
-    return float(stats.norm.pdf(distance, loc=mu, scale=sigma))
+    return float(stats.norm.pdf(distance, loc=mu, scale=sigma)) 
 
 
 def get_boulder(span: int = ENVERGURE, hold_types: list = None, version = "2019", dispersion: float = 0.25) -> list[str]:
@@ -35,6 +37,43 @@ def get_boulder(span: int = ENVERGURE, hold_types: list = None, version = "2019"
     holds_data = commons.load_holds_data(version)
     boulder = get_next_hold(span=span, hold_types=hold_types, holds_data=holds_data, start=True, dispersion=dispersion, version=version)
     return [commons.get_hold_name(hold) for hold in boulder]
+
+
+def get_feet(boulder: list[str], version: str = "2019") -> list[str]:
+    """ Pick footholds for a generated boulder (boulder = hands-only hold names, climbing order).
+    Moonboard: feet are the kickboard, nothing to choose -> [].
+    TB2: random 1-2 start feet under the start hand, plus random mid feet below hand holds.
+    Returns a flat list of foot-only hold names (no start/mid split).
+    """
+    cfg = commons.board_config(version)
+    if cfg.get("foot_rows", 0) == 0:
+        return []  # moonboard: kickboard feet, no wall footholds to pick
+    holds_data = commons.load_holds_raw(version)
+    foot_holds = [name for name, d in holds_data.items() if d["type"] == "foot"]
+    if not foot_holds:
+        return []
+    feet: list[str] = []
+    # start feet: random 1 or 2, in the foot zone, column within +/-3 of the start hand
+    start_hand = commons.hold_name_to_pos(boulder[0])
+    foot_zone = [
+        name for name in foot_holds
+        if commons.hold_name_to_pos(name)[0] < cfg["foot_rows"]
+        and abs(commons.hold_name_to_pos(name)[1] - start_hand[1]) <= 3
+    ]
+    n_start = random.choice([1, 2]) if foot_zone else 0
+    feet.extend(random.sample(foot_zone, min(n_start, len(foot_zone))))
+    # mid feet: for each hand hold (after the start), random foot below within reach
+    for hand in boulder[1:]:
+        hrow, hcol = commons.hold_name_to_pos(hand)
+        candidates = [
+            name for name in foot_holds
+            if name not in feet
+            and commons.hold_name_to_pos(name)[0] < hrow
+            and commons.get_distance_pos(commons.hold_name_to_pos(name), (hrow, hcol), version) <= MID_FOOT_REACH
+        ]
+        if candidates:
+            feet.append(random.choice(candidates))
+    return feet
 
 
 def get_next_hold(previous: tuple[int, int] | None = None, span: int=ENVERGURE, hold_types: list = None, holds_data: list = None, start: bool = False, dispersion: float = 0.25, version: str = "2019") -> list[tuple[int, int]]:
@@ -63,14 +102,14 @@ def get_next_hold(previous: tuple[int, int] | None = None, span: int=ENVERGURE, 
     else:
         possible_holds = []
         weight_list = []
-        mu = (span - 22) / 2
+        mu = (span - 2 * DOIGTS_CM) / 2
         sigma = mu * dispersion 
         for row in candidates:
             for new in row:
                 distance = commons.get_distance_pos(previous, new, version)
                 # restriction a uniquement les prises au dessus de la precedente
                 # et a une distance inferieure à l'envergure
-                if distance < (span - 22):
+                if distance < (span - 2 * DOIGTS_CM):
                     hold_name = commons.get_hold_name(new)
                     if hold_types and holds_data:
                         undercling = 'S' in holds_data[hold_name]["orientation"]

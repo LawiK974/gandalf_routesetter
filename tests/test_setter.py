@@ -117,6 +117,41 @@ def test_tb2_start_holds_in_confirmed_zone(empty_tb2_dataset):
         assert lo <= row < hi
 
 
+def test_get_feet_moonboard_is_noop():
+    # moonboard feet are the kickboard: nothing to pick on the wall
+    assert setter.get_feet(["A1", "A2"], "2019") == []
+
+
+def test_get_feet_tb2_start_and_mid(tmp_path, monkeypatch):
+    csv_path = tmp_path / "tb2_feet.csv"
+    csv_path.write_text(
+        "X,Y,hold,type,texture,orientation,can_match\n"
+        "4,10,E11,jug,black,N,True\n"      # start hand: row 10 (start zone), col 4
+        "8,16,I17,pinch,black,NW,True\n"   # mid hand: row 16, col 8
+        "4,2,E3,foot,black,N,False\n"      # foot zone row 2, col 4 (under start hand)
+        "6,3,G4,foot,black,N,False\n"      # foot zone row 3, col 6 (within +/-3)
+        "2,2,C3,foot,black,N,False\n"      # foot zone row 2, col 2 (within +/-3)
+        "8,15,I16,foot,black,N,False\n"    # mid foot: row 15, right under I17 (10 cm)
+    )
+    monkeypatch.setitem(commons.HOLDS_EVAL_PATH, "tb2", str(csv_path))
+    random.seed(0)
+    feet = setter.get_feet(["E11", "I17"], "tb2")
+    raw = commons.load_holds_raw("tb2")
+    # every picked hold is a foot-only hold, no duplicates
+    assert all(raw[h]["type"] == "foot" for h in feet)
+    assert len(feet) == len(set(feet))
+    # I16 is the only mid candidate under I17 -> always picked
+    assert "I16" in feet
+    # start feet: 1 or 2, in the foot zone (rows 1-6), under the start hand column band
+    foot_rows = commons.board_config("tb2")["foot_rows"]
+    start_feet = [h for h in feet if commons.hold_name_to_pos(h)[0] < foot_rows]
+    assert 1 <= len(start_feet) <= 2
+    for h in start_feet:
+        row, col = commons.hold_name_to_pos(h)
+        assert row < foot_rows
+        assert abs(col - 4) <= 3  # start hand E11 is col 4
+
+
 def test_save_hold_data_roundtrip(tmp_path, monkeypatch):
     csv_path = tmp_path / "tb2_test.csv"
     monkeypatch.setitem(commons.HOLDS_EVAL_PATH, "tb2", str(csv_path))

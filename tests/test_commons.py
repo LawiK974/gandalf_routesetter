@@ -98,3 +98,15 @@ def test_load_boulders_from_dataset_parses_structure(tmp_path):
     assert boulder["name"] == "Mini boulder"
     assert boulder["grade"] == "7A"
     assert boulder["version"] == "2019"
+
+
+def test_in_start_zone_matches_board_config():
+    # moonboard (default version): start zone = rows 1-6
+    assert commons.in_start_zone("A1")
+    assert commons.in_start_zone("K6")
+    assert not commons.in_start_zone("A7")
+    # tb2: start zone = rows 7-17 (foot zone below, above is out)
+    assert commons.in_start_zone("A7", "tb2")
+    assert commons.in_start_zone("AA17", "tb2")
+    assert not commons.in_start_zone("A6", "tb2")
+    assert not commons.in_start_zone("A18", "tb2")

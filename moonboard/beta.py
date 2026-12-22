@@ -300,7 +300,7 @@ def evaluate_betas_difficulty(betas: list, holds_data: dict) -> list[dict]:
 def main(span: int, boulder: str | None = None, version: str = "2019", boulder_dict: dict | None = None) -> list[dict]:
     if boulder:
       boulder = json.loads(boulder.replace("'", "\"")) # expected format: ["A1", "B2", "C3"]
-      start = boulder[:2] if int(boulder[2][1:]) < 6 else boulder[:1]
+      start = boulder[:2] if commons.in_start_zone(boulder[1], version) else boulder[:1]
     else:
         boulder = boulder_dict.get("holds") if boulder_dict else None
         start = boulder_dict.get("start") if boulder_dict else None
