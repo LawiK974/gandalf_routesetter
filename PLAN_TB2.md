@@ -46,7 +46,7 @@ Block generation must work. No grader training data yet.
 ## Hard constraints
 - **Do NOT push until the user validates in the browser.**
 - Fork rules: `main` stays synced with upstream (no upstream configured here); `dev` = personal; other branches = MR/WIP. This work lives on `tb2-support`.
-- `frontend/static/12x12tb2spray.png` (original AVIF, misnamed .png) is intentionally left untracked.
+- `frontend/static/12x12tb2spray.png` (original AVIF, misnamed .png) is now tracked and pushed (source asset; the app renders `tb2.png`).
 
 ## Rest of the plan (to do)
 1. **tb2 hold dataset** (`dataset/tb2.csv`, in progress — user):
